@@ -80,29 +80,31 @@ script/source = "extends MenuButton
 
 @onready var popup = get_popup()
 
-var frame_rates = [0, 25, 30, 60, 144, 240, 360]
+var frame_rates = [VideoManager.FPS_AUTO, 25, 30, 45, 60, 90, 120, 144, 240, 360, 0]
 
 func _ready():
+	for rate in frame_rates:
+		popup.add_item(_limit_label(rate))
 	popup.connect(\"id_pressed\", _on_pressed)
 	update_text()
-	
+
+func _limit_label(rate: int) -> String:
+	if rate == VideoManager.FPS_AUTO:
+		return tr(\"Auto\")
+	if rate == 0:
+		return tr(\"No Limit\")
+	return str(rate)
+
 func _on_mouse_entered():
 	%OptionsMenuControl.get_node(\"SFX/HoverTick\").play();
 
 func _on_pressed(item_id: int):
 	%OptionsMenuControl.get_node(\"SFX/ClickTick\").play();
-	match item_id:
-		0: VideoManager.fps_limit = frame_rates[0]
-		1: VideoManager.fps_limit = frame_rates[1]
-		2: VideoManager.fps_limit = frame_rates[2]
-		3: VideoManager.fps_limit = frame_rates[3]
-		4: VideoManager.fps_limit = frame_rates[4]
-		5: VideoManager.fps_limit = frame_rates[5]
-		6: VideoManager.fps_limit = frame_rates[6]
+	VideoManager.fps_limit = frame_rates[item_id]
 	update_text()
-			
+
 func update_text():
-	text = popup.get_item_text(frame_rates.find(VideoManager.fps_limit))
+	text = _limit_label(VideoManager.fps_limit)
 "
 
 [sub_resource type="GDScript" id="GDScript_f8lsk"]
@@ -553,21 +555,6 @@ text = "FPS Limit"
 
 [node name="FPSLimitMenuButton" type="MenuButton" parent="Control/MarginContainer/VideoOptions/GridContainer" unique_id=1567872112]
 layout_mode = 2
-item_count = 7
-popup/item_0/text = "No Limit"
-popup/item_0/id = 0
-popup/item_1/text = "25"
-popup/item_1/id = 1
-popup/item_2/text = "30"
-popup/item_2/id = 2
-popup/item_3/text = "60"
-popup/item_3/id = 3
-popup/item_4/text = "144"
-popup/item_4/id = 4
-popup/item_5/text = "240"
-popup/item_5/id = 5
-popup/item_6/text = "360"
-popup/item_6/id = 6
 script = SubResource("GDScript_h7hm4")
 
 [node name="Label4" type="Label" parent="Control/MarginContainer/VideoOptions/GridContainer" unique_id=1094892640]
