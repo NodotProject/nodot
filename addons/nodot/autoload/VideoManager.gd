@@ -1,12 +1,22 @@
 ## An autoloader to manage video settings
 extends Node
 
+## Follow the display containing the main window.
+const FPS_AUTO := -1
+const FALLBACK_FPS := 60
+const BACKGROUND_FPS := 30
+
+var _launch_fps_limit := Engine.max_fps
+var _fps_timer: Timer
+
 var world_environments: Array[WorldEnvironment] = []
 var subviewports: Array[SubViewport] = []
 
 var display_mode: DisplayServer.WindowMode = DisplayServer.WINDOW_MODE_WINDOWED: set = _set_display_mode
 var screen: int = DisplayServer.window_get_current_screen(0): set = _set_screen
-var fps_limit: int = Engine.max_fps: set = _set_fps_limit
+## Requested limit. FPS_AUTO follows the monitor, 0 opts out, and positive
+## values can lower the cap. Engine.max_fps holds the effective limit.
+var fps_limit: int = FPS_AUTO: set = _set_fps_limit
 var vsync: bool = DisplayServer.window_get_vsync_mode(0): set = _set_vsync
 var msaa: Viewport.MSAA = 2: set = _set_msaa
 var brightness: float = 2.0: set = _set_brightness
@@ -46,6 +56,22 @@ func _ready() -> void:
 	_on_window_resized()
 	load_config()
 
+	if DisplayServer.get_name() != "headless":
+		var window := get_tree().root
+		window.focus_entered.connect(_refresh_fps_limit)
+		window.focus_exited.connect(_refresh_fps_limit)
+		# Moving between displays or changing refresh rate needn't resize the window.
+		_fps_timer = Timer.new()
+		_fps_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+		_fps_timer.ignore_time_scale = true
+		_fps_timer.timeout.connect(_refresh_fps_limit)
+		add_child(_fps_timer)
+		_refresh_fps_limit()
+
+func _exit_tree() -> void:
+	if _fps_timer:
+		Engine.max_fps = _launch_fps_limit
+
 func _on_node_added(node: Node) -> void:
 	if node is WorldEnvironment:
 		node.environment.adjustment_enabled = true
@@ -76,12 +102,41 @@ func _set_display_mode(new_value: int):
 func _set_screen(index: int):
 	screen = index
 	DisplayServer.window_set_current_screen(screen, 0)
-	
-## Set the fps limit
-func _set_fps_limit(limit: int):
-	fps_limit = limit
-	Engine.max_fps = fps_limit
-	
+	_refresh_fps_limit()
+
+func _set_fps_limit(limit: int) -> void:
+	fps_limit = maxi(FPS_AUTO, limit)
+	_refresh_fps_limit()
+
+func _refresh_fps_limit() -> void:
+	# Config setters also run before the window hooks exist and on headless servers.
+	if not _fps_timer:
+		return
+	if fps_limit == 0:
+		_fps_timer.stop()
+		Engine.max_fps = _launch_fps_limit
+		return
+	if _fps_timer.is_stopped():
+		_fps_timer.start(1.0)
+	var window := get_tree().root
+	var hz := DisplayServer.screen_get_refresh_rate(window.current_screen)
+	var limit := _resolve_fps_limit(fps_limit, hz, window.has_focus(), _launch_fps_limit)
+	if Engine.max_fps != limit:
+		Engine.max_fps = limit
+
+static func _resolve_fps_limit(requested: int, hz: float, focused: bool, launch_limit: int) -> int:
+	var limit := FALLBACK_FPS
+	if is_finite(hz) and hz >= 1.0:
+		# Godot takes whole FPS. Ignore measurement noise such as 59.9997 Hz.
+		limit = ceili(hz) if is_equal_approx(hz, ceilf(hz)) else floori(hz)
+	if requested > 0:
+		limit = mini(limit, requested)
+	if launch_limit > 0:
+		limit = mini(limit, launch_limit)
+	if not focused:
+		limit = mini(limit, BACKGROUND_FPS)
+	return limit
+
 ## Set vertical sync
 func _set_vsync(on: bool):
 	vsync = on

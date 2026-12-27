@@ -32,6 +32,20 @@ OR
 
 https://nodotproject.github.io/nodot
 
+### Frame rate limits
+
+In the example options menu, **FPS Limit → Auto** follows the monitor containing the main window. The same setting is available from GDScript.
+
+```gdscript
+VideoManager.fps_limit = VideoManager.FPS_AUTO  # Default for new configurations
+VideoManager.fps_limit = 45                     # Request a lower ceiling
+VideoManager.save_config()                       # Save the current choice
+```
+
+Auto and positive limits check the display once a second, fall back to 60 FPS if the refresh rate is unavailable, and cap unfocused windows at 30 FPS. Lower limits always win. For example, selecting 120 FPS on a 60 Hz display keeps the 120 FPS preference for a faster monitor. Read `Engine.max_fps` for the effective cap.
+
+Existing **No Limit** settings (`fps_limit = 0`) still opt out of display and background limiting. All choices respect the engine limit at launch, including `--max-fps`. VSync is independent. Headless runs leave the engine limit alone.
+
 ## Examples
 
 - First Person Shooter (FPS): https://github.com/NodotProject/nodot-fps
